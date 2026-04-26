@@ -37,7 +37,7 @@ export function renderToolResult(text: string, maxChars: number): void {
 }
 
 export function printAssistantPrefix(): void {
-  process.stdout.write(chalk.red("█ "));
+  process.stdout.write(chalk.red("❚ "));
 }
 
 export function printAssistantChunk(text: string): void {
