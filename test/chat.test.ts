@@ -30,6 +30,17 @@ function ctxFor(ollama: FakeOllama, p: McpPool, history: Message[] = []): ChatCo
   };
 }
 
+async function poolWith(...register: Array<(s: FakeMcpServer) => void>): Promise<McpPool> {
+  const cfgs = [];
+  for (let i = 0; i < register.length; i++) {
+    const s = await startFakeMcpServer(`fake-${i}`);
+    servers.push(s);
+    register[i]!(s);
+    cfgs.push({ name: `srv${i}`, url: s.url });
+  }
+  return McpPool.connect(cfgs);
+}
+
 describe("runTurn — zero-tool turn", () => {
   it("appends user message, asks ollama, streams the final reply, appends assistant", async () => {
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -54,6 +65,76 @@ describe("runTurn — zero-tool turn", () => {
 
     // Two ollama calls: first non-stream, then stream.
     expect(ollama.calls.map((c) => c.stream)).toEqual([false, true]);
+    stdoutSpy.mockRestore();
+  });
+});
+
+describe("runTurn — single tool call", () => {
+  it("dispatches the tool, appends the result, then streams the final answer", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    pool = await poolWith((s) => {
+      s.registerTool(
+        {
+          name: "get_weather",
+          description: "weather",
+          inputSchema: { type: "object", properties: { city: { type: "string" } } },
+        },
+        async (args) => ({ content: [{ type: "text", text: `sunny in ${args.city}` }] }),
+      );
+    });
+
+    const ollama = new FakeOllama();
+    // Iteration 1: assistant requests a tool.
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        { function: { name: "srv0__get_weather", arguments: { city: "Berlin" } } },
+      ],
+    });
+    // Iteration 2: assistant final answer.
+    ollama.enqueueNonStream({ role: "assistant", content: "It's sunny in Berlin." });
+    // Streamed re-issue of the final answer.
+    ollama.enqueueStream([{ message: { content: "It's sunny in Berlin." }, done: true }]);
+
+    const history: Message[] = [];
+    await runTurn("weather in Berlin?", ctxFor(ollama, pool, history));
+
+    expect(history.map((m) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+    expect(history[2]).toMatchObject({ role: "tool", content: "sunny in Berlin" });
+    expect(history[3]).toMatchObject({ role: "assistant", content: "It's sunny in Berlin." });
+
+    stdoutSpy.mockRestore();
+  });
+
+  it("does not re-parse arguments — they are already an object", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    let received: unknown = null;
+    pool = await poolWith((s) => {
+      s.registerTool(
+        {
+          name: "echo",
+          description: "",
+          inputSchema: { type: "object", properties: { v: { type: "string" } } },
+        },
+        async (args) => {
+          received = args;
+          return { content: [{ type: "text", text: "ok" }] };
+        },
+      );
+    });
+
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      tool_calls: [{ function: { name: "srv0__echo", arguments: { v: "hello" } } }],
+    });
+    ollama.enqueueNonStream({ role: "assistant", content: "done" });
+    ollama.enqueueStream([{ message: { content: "done" }, done: true }]);
+
+    await runTurn("echo hello", ctxFor(ollama, pool, []));
+    expect(received).toEqual({ v: "hello" });
     stdoutSpy.mockRestore();
   });
 });
