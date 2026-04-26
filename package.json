@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "tsx src/index.ts",
+    "fake-weather": "tsx scripts/fake-weather-server.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
