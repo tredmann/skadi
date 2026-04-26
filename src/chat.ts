@@ -1,3 +1,7 @@
+import type { Ollama } from "ollama";
+import type { McpPool, OllamaTool } from "./mcp-pool.js";
+import * as ui from "./ui.js";
+
 export type ToolContentPart =
   | { type: "text"; text: string }
   | { type: string; [key: string]: unknown };
@@ -17,10 +21,6 @@ export function stringifyToolResult(result: ToolResult): string {
     .join("\n");
   return result.isError ? `Error: ${text}` : text;
 }
-
-import type { Ollama } from "ollama";
-import type { McpPool, OllamaTool } from "./mcp-pool.js";
-import * as ui from "./ui.js";
 
 export type Message =
   | { role: "system"; content: string }
