@@ -24,10 +24,36 @@ ui:
 # At least one MCP server is required. Each entry must have a unique `name`
 # matching /^[a-zA-Z0-9_-]+$/ (no '__'). Tools are exposed to the model as
 # `<name>__<tool_name>`.
+#
+# Auth: pick at most one of `auth:` (typed shorthand) or `headers:` (raw).
+# If both are set, entries in `headers:` win on key collision.
 mcp_servers:
-  - name: weather
-    url: https://example.com/mcp/weather
-    headers:
-      Authorization: Bearer replace-me
+  # Bearer token — most common (GitHub, Anthropic, etc.). Sent as Authorization: Bearer <token>.
   - name: github
-    url: https://example.com/mcp/github
+    url: https://api.example.com/mcp
+    auth:
+      type: bearer
+      token: replace-me
+
+  # API key in a custom header.
+  - name: weather
+    url: https://weather.example.com/mcp
+    auth:
+      type: api_key
+      header: x-api-key
+      value: replace-me
+
+  # HTTP Basic.
+  # - name: legacy
+  #   url: https://legacy.example.com/mcp
+  #   auth:
+  #     type: basic
+  #     username: alice
+  #     password: hunter2
+
+  # Raw headers escape hatch (auth or non-auth headers like User-Agent).
+  # - name: custom
+  #   url: https://other.example.com/mcp
+  #   headers:
+  #     Authorization: Bearer literal-token
+  #     X-Trace-Id: skadi

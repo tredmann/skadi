@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { McpPool } from "../src/mcp-pool.js";
+import { McpPool, resolveServerHeaders } from "../src/mcp-pool.js";
 import { startFakeMcpServer, type FakeMcpServer } from "./helpers/fake-mcp-server.js";
 
 const servers: FakeMcpServer[] = [];
@@ -124,5 +124,54 @@ describe("McpPool — failure handling", () => {
     pool = await McpPool.connect([{ name: "x", url: s.url }]);
     await pool.close();
     await expect(pool.close()).resolves.toBeUndefined();
+  });
+});
+
+describe("resolveServerHeaders", () => {
+  const base = { name: "x", url: "http://localhost/" };
+
+  it("returns undefined when neither auth nor headers are set", () => {
+    expect(resolveServerHeaders({ ...base })).toBeUndefined();
+  });
+
+  it("bearer auth produces Authorization: Bearer <token>", () => {
+    expect(
+      resolveServerHeaders({ ...base, auth: { type: "bearer", token: "abc" } }),
+    ).toEqual({ Authorization: "Bearer abc" });
+  });
+
+  it("api_key auth uses the configured header name", () => {
+    expect(
+      resolveServerHeaders({
+        ...base,
+        auth: { type: "api_key", header: "x-api-key", value: "secret" },
+      }),
+    ).toEqual({ "x-api-key": "secret" });
+  });
+
+  it("basic auth produces Authorization: Basic <base64>", () => {
+    const expected = Buffer.from("alice:hunter2", "utf8").toString("base64");
+    expect(
+      resolveServerHeaders({
+        ...base,
+        auth: { type: "basic", username: "alice", password: "hunter2" },
+      }),
+    ).toEqual({ Authorization: `Basic ${expected}` });
+  });
+
+  it("returns headers as-is when only headers are set", () => {
+    expect(
+      resolveServerHeaders({ ...base, headers: { "X-Trace-Id": "skadi" } }),
+    ).toEqual({ "X-Trace-Id": "skadi" });
+  });
+
+  it("merges auth and headers; headers wins on collision", () => {
+    expect(
+      resolveServerHeaders({
+        ...base,
+        auth: { type: "bearer", token: "from-auth" },
+        headers: { Authorization: "from-headers", "X-Trace-Id": "skadi" },
+      }),
+    ).toEqual({ Authorization: "from-headers", "X-Trace-Id": "skadi" });
   });
 });

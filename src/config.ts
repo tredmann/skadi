@@ -9,6 +9,23 @@ export class ConfigError extends Error {
   }
 }
 
+const AuthSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("bearer"),
+    token: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("api_key"),
+    header: z.string().min(1),
+    value: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("basic"),
+    username: z.string().min(1),
+    password: z.string().min(1),
+  }),
+]);
+
 const ServerConfigSchema = z.object({
   name: z
     .string()
@@ -16,6 +33,7 @@ const ServerConfigSchema = z.object({
     .regex(/^[a-zA-Z0-9_-]+$/, "must match /^[a-zA-Z0-9_-]+$/")
     .refine((s) => !s.includes("__"), "must not contain '__' (used as namespace separator)"),
   url: z.string().url(),
+  auth: AuthSchema.optional(),
   headers: z.record(z.string()).optional(),
 });
 

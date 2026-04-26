@@ -141,12 +141,34 @@ export class McpPool {
   }
 }
 
+export function resolveServerHeaders(cfg: ServerConfig): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  if (cfg.auth) {
+    switch (cfg.auth.type) {
+      case "bearer":
+        out["Authorization"] = `Bearer ${cfg.auth.token}`;
+        break;
+      case "api_key":
+        out[cfg.auth.header] = cfg.auth.value;
+        break;
+      case "basic": {
+        const encoded = Buffer.from(`${cfg.auth.username}:${cfg.auth.password}`, "utf8").toString("base64");
+        out["Authorization"] = `Basic ${encoded}`;
+        break;
+      }
+    }
+  }
+  if (cfg.headers) Object.assign(out, cfg.headers);
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 async function connectOne(cfg: ServerConfig): Promise<{
   client: Client;
   tools: Array<{ name: string; description?: string; inputSchema: unknown }>;
 }> {
+  const headers = resolveServerHeaders(cfg);
   const transport = new StreamableHTTPClientTransport(new URL(cfg.url), {
-    requestInit: cfg.headers ? { headers: cfg.headers } : undefined,
+    requestInit: headers ? { headers } : undefined,
   });
   const client = new Client({ name: "skadi", version: "0.1.0" }, { capabilities: {} });
   await client.connect(transport);

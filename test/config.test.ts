@@ -125,4 +125,107 @@ mcp_servers:
 `),
     ).toThrow(/name/);
   });
+
+  it("parses auth: bearer", () => {
+    const cfg = load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: bearer
+      token: ghp_xxx
+`);
+    expect(cfg.mcp_servers[0]!.auth).toEqual({ type: "bearer", token: "ghp_xxx" });
+  });
+
+  it("parses auth: api_key", () => {
+    const cfg = load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: api_key
+      header: x-api-key
+      value: sk_live_xxx
+`);
+    expect(cfg.mcp_servers[0]!.auth).toEqual({
+      type: "api_key",
+      header: "x-api-key",
+      value: "sk_live_xxx",
+    });
+  });
+
+  it("parses auth: basic", () => {
+    const cfg = load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: basic
+      username: alice
+      password: hunter2
+`);
+    expect(cfg.mcp_servers[0]!.auth).toEqual({
+      type: "basic",
+      username: "alice",
+      password: "hunter2",
+    });
+  });
+
+  it("rejects unknown auth.type", () => {
+    expect(() =>
+      load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: oauth
+      token: x
+`),
+    ).toThrow(/auth/);
+  });
+
+  it("rejects auth.bearer with empty token", () => {
+    expect(() =>
+      load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: bearer
+      token: ""
+`),
+    ).toThrow(/token/);
+  });
+
+  it("rejects auth.api_key missing required field", () => {
+    expect(() =>
+      load(`
+ollama:
+  host: http://localhost:11434
+  model: llama3.1
+mcp_servers:
+  - name: a
+    url: https://example.com/a
+    auth:
+      type: api_key
+      header: x-api-key
+`),
+    ).toThrow(/value/);
+  });
 });

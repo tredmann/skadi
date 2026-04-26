@@ -30,6 +30,50 @@ mcp_servers:
     url: https://example.com/mcp/weather
 ```
 
+### Auth
+
+Each `mcp_servers` entry takes an optional `auth:` block. Three types:
+
+```yaml
+mcp_servers:
+  # Bearer token — most common.
+  - name: github
+    url: https://api.example.com/mcp
+    auth:
+      type: bearer
+      token: ghp_xxx
+
+  # API key in a custom header.
+  - name: weather
+    url: https://weather.example.com/mcp
+    auth:
+      type: api_key
+      header: x-api-key
+      value: sk_live_xxx
+
+  # HTTP Basic.
+  - name: legacy
+    url: https://legacy.example.com/mcp
+    auth:
+      type: basic
+      username: alice
+      password: hunter2
+```
+
+For anything else (custom non-auth headers, multiple headers at once, or auth schemes not listed above), use the raw `headers:` escape hatch:
+
+```yaml
+  - name: custom
+    url: https://other.example.com/mcp
+    headers:
+      Authorization: Bearer literal-token
+      X-Trace-Id: skadi
+```
+
+If both `auth:` and `headers:` are set on the same server, entries in `headers:` win on key collision.
+
+OAuth 2.1 / PKCE (the MCP spec's recommendation for public servers) is not supported yet — use the raw `headers:` block with a pre-acquired access token, or open an issue.
+
 ## Run
 
 ```bash
