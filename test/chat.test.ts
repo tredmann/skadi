@@ -138,3 +138,100 @@ describe("runTurn — single tool call", () => {
     stdoutSpy.mockRestore();
   });
 });
+
+describe("runTurn — multi-tool, errors, cap", () => {
+  it("dispatches multiple tool calls in order from a single assistant message", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    pool = await poolWith(
+      (s) =>
+        s.registerTool(
+          { name: "a", description: "", inputSchema: { type: "object" } },
+          async () => ({ content: [{ type: "text", text: "A" }] }),
+        ),
+      (s) =>
+        s.registerTool(
+          { name: "b", description: "", inputSchema: { type: "object" } },
+          async () => ({ content: [{ type: "text", text: "B" }] }),
+        ),
+    );
+
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        { function: { name: "srv0__a", arguments: {} } },
+        { function: { name: "srv1__b", arguments: {} } },
+      ],
+    });
+    ollama.enqueueNonStream({ role: "assistant", content: "done" });
+    ollama.enqueueStream([{ message: { content: "done" }, done: true }]);
+
+    const history: Message[] = [];
+    await runTurn("call both", ctxFor(ollama, pool, history));
+
+    expect(history.map((m) => m.role)).toEqual(["user", "assistant", "tool", "tool", "assistant"]);
+    expect((history[2] as { content: string }).content).toBe("A");
+    expect((history[3] as { content: string }).content).toBe("B");
+    stdoutSpy.mockRestore();
+  });
+
+  it("propagates tool errors to the model as a tool message prefixed with 'Error: '", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    pool = await poolWith((s) =>
+      s.registerTool(
+        { name: "explode", description: "", inputSchema: { type: "object" } },
+        async () => {
+          throw new Error("kaboom");
+        },
+      ),
+    );
+
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      tool_calls: [{ function: { name: "srv0__explode", arguments: {} } }],
+    });
+    ollama.enqueueNonStream({ role: "assistant", content: "I failed but I'm OK now." });
+    ollama.enqueueStream([{ message: { content: "ok" }, done: true }]);
+
+    const history: Message[] = [];
+    await runTurn("blow up", ctxFor(ollama, pool, history));
+
+    expect((history[2] as { content: string }).content).toMatch(/^Error: .*kaboom|tool error/);
+    stdoutSpy.mockRestore();
+  });
+
+  it("hits the iteration cap, prints an error, and rolls history back", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    pool = await poolWith((s) =>
+      s.registerTool(
+        { name: "loop", description: "", inputSchema: { type: "object" } },
+        async () => ({ content: [{ type: "text", text: "again" }] }),
+      ),
+    );
+
+    const ollama = new FakeOllama();
+    // Always request the same tool — model never finalizes.
+    for (let i = 0; i < 3; i++) {
+      ollama.enqueueNonStream({
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "srv0__loop", arguments: {} } }],
+      });
+    }
+
+    const history: Message[] = [];
+    await runTurn("loop forever", {
+      ...ctxFor(ollama, pool, history),
+      maxToolIterations: 2,
+    });
+
+    expect(history).toEqual([]); // rolled back to pre-turn (which was empty)
+    expect(stderrSpy).toHaveBeenCalled();
+    stderrSpy.mockRestore();
+    stdoutSpy.mockRestore();
+  });
+});
