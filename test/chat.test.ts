@@ -42,16 +42,10 @@ async function poolWith(...register: Array<(s: FakeMcpServer) => void>): Promise
 }
 
 describe("runTurn — zero-tool turn", () => {
-  it("appends user message, asks ollama, streams the final reply, appends assistant", async () => {
+  it("appends user message, asks ollama, prints the final reply, appends assistant", async () => {
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const ollama = new FakeOllama();
-    // Iteration 1: assistant final answer (no tool_calls).
     ollama.enqueueNonStream({ role: "assistant", content: "hello world" });
-    // Streamed re-issue.
-    ollama.enqueueStream([
-      { message: { content: "hello " } },
-      { message: { content: "world" }, done: true },
-    ]);
 
     pool = await emptyPool();
     const history: Message[] = [];
@@ -63,8 +57,8 @@ describe("runTurn — zero-tool turn", () => {
     expect(history[0]).toMatchObject({ role: "user", content: "hi" });
     expect(history[1]).toMatchObject({ role: "assistant", content: "hello world" });
 
-    // Two ollama calls: first non-stream, then stream.
-    expect(ollama.calls.map((c) => c.stream)).toEqual([false, true]);
+    // Single non-streaming ollama call — no streaming re-issue.
+    expect(ollama.calls.map((c) => c.stream)).toEqual([false]);
     stdoutSpy.mockRestore();
   });
 });
@@ -94,8 +88,6 @@ describe("runTurn — single tool call", () => {
     });
     // Iteration 2: assistant final answer.
     ollama.enqueueNonStream({ role: "assistant", content: "It's sunny in Berlin." });
-    // Streamed re-issue of the final answer.
-    ollama.enqueueStream([{ message: { content: "It's sunny in Berlin." }, done: true }]);
 
     const history: Message[] = [];
     await runTurn("weather in Berlin?", ctxFor(ollama, pool, history));
@@ -131,7 +123,6 @@ describe("runTurn — single tool call", () => {
       tool_calls: [{ function: { name: "srv0__echo", arguments: { v: "hello" } } }],
     });
     ollama.enqueueNonStream({ role: "assistant", content: "done" });
-    ollama.enqueueStream([{ message: { content: "done" }, done: true }]);
 
     await runTurn("echo hello", ctxFor(ollama, pool, []));
     expect(received).toEqual({ v: "hello" });
@@ -165,7 +156,6 @@ describe("runTurn — multi-tool, errors, cap", () => {
       ],
     });
     ollama.enqueueNonStream({ role: "assistant", content: "done" });
-    ollama.enqueueStream([{ message: { content: "done" }, done: true }]);
 
     const history: Message[] = [];
     await runTurn("call both", ctxFor(ollama, pool, history));
@@ -194,7 +184,6 @@ describe("runTurn — multi-tool, errors, cap", () => {
       tool_calls: [{ function: { name: "srv0__explode", arguments: {} } }],
     });
     ollama.enqueueNonStream({ role: "assistant", content: "I failed but I'm OK now." });
-    ollama.enqueueStream([{ message: { content: "ok" }, done: true }]);
 
     const history: Message[] = [];
     await runTurn("blow up", ctxFor(ollama, pool, history));

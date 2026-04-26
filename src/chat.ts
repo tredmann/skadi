@@ -46,7 +46,8 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
   const rollbackPoint = ctx.history.length;
   ctx.history.push({ role: "user", content: userText });
 
-  let final: { role: "assistant"; content: string; tool_calls?: AssistantToolCall[] } | null = null;
+  type FinalAssistant = { role: "assistant"; content: string; tool_calls?: AssistantToolCall[] };
+  let final: FinalAssistant | null = null;
 
   try {
     for (let i = 0; i < ctx.maxToolIterations; i++) {
@@ -57,7 +58,7 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
         tools: tools.length ? (tools as unknown as Parameters<typeof ctx.ollama.chat>[0]["tools"]) : undefined,
         options: ctx.options,
         stream: false,
-      })) as { message: { role: "assistant"; content: string; tool_calls?: AssistantToolCall[] } };
+      })) as { message: FinalAssistant };
 
       const msg = res.message;
       ctx.history.push({ role: "assistant", content: msg.content, tool_calls: msg.tool_calls });
@@ -74,7 +75,7 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
         continue;
       }
 
-      final = ctx.history[ctx.history.length - 1] as unknown as typeof final;
+      final = msg;
       ctx.history.pop();
       break;
     }
@@ -85,27 +86,16 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
       return;
     }
 
+    // Print the buffered final answer. We deliberately do NOT re-issue the call
+    // with stream:true: small models (and any non-deterministic config) can
+    // re-decide to call tools on the second pass, which produces an empty-content
+    // stream and a blank assistant turn. The buffered text is the actual answer
+    // the model committed to in the loop's final iteration.
     ui.printAssistantPrefix();
-    let streamed = "";
-    const streamTools = ctx.pool.getOllamaTools();
-    const stream = (await ctx.ollama.chat({
-      model: ctx.model,
-      messages: ctx.history as unknown as Message[],
-      tools: streamTools.length ? (streamTools as unknown as Parameters<typeof ctx.ollama.chat>[0]["tools"]) : undefined,
-      options: ctx.options,
-      stream: true,
-    })) as AsyncIterable<{ message: { content?: string }; done?: boolean }>;
-
-    for await (const chunk of stream) {
-      const piece = chunk.message?.content ?? "";
-      if (piece) {
-        streamed += piece;
-        ui.printAssistantChunk(piece);
-      }
-    }
+    ui.printAssistantChunk(final.content);
     ui.printAssistantEnd();
 
-    ctx.history.push({ role: "assistant", content: streamed });
+    ctx.history.push({ role: "assistant", content: final.content });
   } catch (err) {
     ui.printError((err as Error).message ?? String(err));
     ctx.history.length = rollbackPoint;
