@@ -1,0 +1,134 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { ServerConfig } from "./config.js";
+import * as ui from "./ui.js";
+
+export type ToolMeta = {
+  client: Client;
+  serverName: string;
+  originalName: string;
+  description?: string;
+  schema: unknown;
+};
+
+export type OllamaTool = {
+  type: "function";
+  function: {
+    name: string;
+    description?: string;
+    parameters: unknown;
+  };
+};
+
+export type ServerEntry = {
+  name: string;
+  status: "ok" | "failed";
+  toolCount: number;
+  failure?: string;
+  tools: ToolMeta[];
+};
+
+export class McpPool {
+  private constructor(
+    private byNamespaced: Map<string, ToolMeta>,
+    private servers: ServerEntry[],
+    private clients: Client[],
+  ) {}
+
+  static async connect(configs: ServerConfig[]): Promise<McpPool> {
+    const byNamespaced = new Map<string, ToolMeta>();
+    const servers: ServerEntry[] = [];
+    const clients: Client[] = [];
+
+    const results = await Promise.allSettled(
+      configs.map((cfg) => connectOne(cfg)),
+    );
+
+    results.forEach((res, i) => {
+      const cfg = configs[i]!;
+      if (res.status === "rejected") {
+        const reason = res.reason instanceof Error ? res.reason.message : String(res.reason);
+        ui.printWarning(`mcp server '${cfg.name}' failed to connect: ${reason}`);
+        servers.push({ name: cfg.name, status: "failed", toolCount: 0, failure: reason, tools: [] });
+        return;
+      }
+      const { client, tools } = res.value;
+      clients.push(client);
+      const metas: ToolMeta[] = [];
+      for (const t of tools) {
+        const namespaced = `${cfg.name}__${t.name}`;
+        const meta: ToolMeta = {
+          client,
+          serverName: cfg.name,
+          originalName: t.name,
+          description: t.description,
+          schema: t.inputSchema,
+        };
+        if (byNamespaced.has(namespaced)) {
+          ui.printWarning(`duplicate tool '${namespaced}' — keeping first`);
+          continue;
+        }
+        byNamespaced.set(namespaced, meta);
+        metas.push(meta);
+      }
+      servers.push({
+        name: cfg.name,
+        status: "ok",
+        toolCount: metas.length,
+        tools: metas,
+      });
+    });
+
+    return new McpPool(byNamespaced, servers, clients);
+  }
+
+  getOllamaTools(): OllamaTool[] {
+    const out: OllamaTool[] = [];
+    for (const [namespaced, meta] of this.byNamespaced) {
+      out.push({
+        type: "function",
+        function: {
+          name: namespaced,
+          description: meta.description,
+          parameters: meta.schema,
+        },
+      });
+    }
+    return out;
+  }
+
+  getServers(): ServerEntry[] {
+    return this.servers;
+  }
+
+  async close(): Promise<void> {
+    const closeResults = await Promise.allSettled(this.clients.map((c) => c.close()));
+    closeResults.forEach((r, i) => {
+      if (r.status === "rejected") {
+        ui.printWarning(`error closing mcp client #${i}: ${(r.reason as Error).message}`);
+      }
+    });
+    this.clients = [];
+    this.byNamespaced.clear();
+  }
+}
+
+async function connectOne(cfg: ServerConfig): Promise<{
+  client: Client;
+  tools: Array<{ name: string; description?: string; inputSchema: unknown }>;
+}> {
+  const transport = new StreamableHTTPClientTransport(new URL(cfg.url), {
+    requestInit: cfg.headers ? { headers: cfg.headers } : undefined,
+  });
+  const client = new Client({ name: "skadi", version: "0.1.0" }, { capabilities: {} });
+  await client.connect(transport);
+  const list = await client.listTools();
+  return {
+    client,
+    tools: list.tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+    })),
+  };
+}
