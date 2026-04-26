@@ -61,7 +61,11 @@ export function formatHelp(): string {
   ].join("\n");
 }
 
-export async function main(argv: string[]): Promise<number> {
+export type MainDeps = {
+  createOllama?: (host: string) => Ollama;
+};
+
+export async function main(argv: string[], deps: MainDeps = {}): Promise<number> {
   const parsed = parseArgs(argv);
   if (parsed.kind === "help") {
     process.stdout.write(formatHelp());
@@ -84,6 +88,43 @@ export async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
+  const makeOllama = deps.createOllama ?? ((host: string) => new Ollama({ host }));
+
+  if (parsed.kind === "oneshot") {
+    const pool = await McpPool.connect(config.mcp_servers);
+    try {
+      const ollama = makeOllama(config.ollama.host);
+      const history = config.ollama.system
+        ? [{ role: "system" as const, content: config.ollama.system }]
+        : [];
+      const { runTurn } = await import("./chat.js");
+      try {
+        const answer = await runTurn(
+          parsed.prompt,
+          {
+            ollama,
+            model: config.ollama.model,
+            options: config.ollama.options,
+            pool,
+            history,
+            maxToolIterations: config.ollama.max_tool_iterations,
+            toolResultMaxChars: config.ui.tool_result_max_chars,
+          },
+          { silent: true },
+        );
+        if (answer === null) return 1;
+        process.stdout.write(answer + "\n");
+        return 0;
+      } catch (err) {
+        ui.printError((err as Error).message ?? String(err));
+        return 1;
+      }
+    } finally {
+      await pool.close();
+    }
+  }
+
+  // parsed.kind === "run"
   const pool = await McpPool.connect(config.mcp_servers);
   try {
     ui.printBanner({
@@ -97,7 +138,7 @@ export async function main(argv: string[]): Promise<number> {
       })),
     });
 
-    const ollama = new Ollama({ host: config.ollama.host });
+    const ollama = makeOllama(config.ollama.host);
     await runRepl({ config, pool, ollama });
   } finally {
     await pool.close();
