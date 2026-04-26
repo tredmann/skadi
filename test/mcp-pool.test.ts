@@ -94,3 +94,35 @@ describe("McpPool — dispatch", () => {
     expect(JSON.stringify(r.content)).toMatch(/kaboom|tool error/);
   });
 });
+
+describe("McpPool — failure handling", () => {
+  it("warns and drops a server that fails to connect, keeps healthy ones", async () => {
+    const warnSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const healthy = await makeServer();
+    healthy.registerTool(
+      { name: "ok", description: "", inputSchema: { type: "object" } },
+      async () => ({ content: [{ type: "text", text: "yes" }] }),
+    );
+
+    pool = await McpPool.connect([
+      { name: "good", url: healthy.url },
+      { name: "bad", url: "http://127.0.0.1:1/nope" }, // port 1 will refuse
+    ]);
+
+    const summaries = pool.getServers();
+    expect(summaries.find((s) => s.name === "good")?.status).toBe("ok");
+    expect(summaries.find((s) => s.name === "bad")?.status).toBe("failed");
+
+    const r = await pool.dispatch("good__ok", {});
+    expect(r.isError).toBeFalsy();
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it("close() can be called twice without throwing", async () => {
+    const s = await makeServer();
+    pool = await McpPool.connect([{ name: "x", url: s.url }]);
+    await pool.close();
+    await expect(pool.close()).resolves.toBeUndefined();
+  });
+});
