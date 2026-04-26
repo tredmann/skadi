@@ -19,13 +19,13 @@ export type FakeMcpServer = {
 };
 
 /**
- * Creates and configures a fresh Server+Transport pair for a single stateless request.
+ * Creates a fresh Server+Transport for a single stateless request.
  *
- * NOTE (SDK divergence): In @modelcontextprotocol/sdk v1.29 the stateless transport
- * (`sessionIdGenerator: undefined`) throws if reused across more than one request
- * ("Stateless transport cannot be reused across requests"). Therefore we create a
- * new Server+Transport per HTTP request rather than sharing one pair for the lifetime
- * of the fake server.
+ * NOTE (SDK divergence): @modelcontextprotocol/sdk v1.29's stateless
+ * StreamableHTTPServerTransport refuses to be reused across requests
+ * ("Stateless transport cannot be reused across requests"), so we build
+ * a new pair per incoming HTTP request. The tool registry is shared
+ * across requests via the closure on `tools`.
  */
 function buildMcpServer(
   name: string,
@@ -60,9 +60,20 @@ function buildMcpServer(
 
 export async function startFakeMcpServer(name = "fake-mcp"): Promise<FakeMcpServer> {
   const tools = new Map<string, { tool: Tool; impl: FakeToolImpl }>();
+  let inFlight = 0;
+  let drainResolvers: Array<() => void> = [];
+
+  const onRequestDone = () => {
+    inFlight--;
+    if (inFlight === 0 && drainResolvers.length) {
+      const resolvers = drainResolvers;
+      drainResolvers = [];
+      for (const r of resolvers) r();
+    }
+  };
 
   const http: HttpServer = createServer(async (req, res) => {
-    // Create a fresh server+transport pair per request (required in stateless mode).
+    inFlight++;
     const { server, transport } = buildMcpServer(name, tools);
     try {
       await server.connect(transport);
@@ -71,9 +82,10 @@ export async function startFakeMcpServer(name = "fake-mcp"): Promise<FakeMcpServ
       if (!res.headersSent) res.writeHead(500);
       res.end(String((err as Error).message));
     } finally {
-      // Clean up after each request; errors here are non-fatal.
-      transport.close().catch(() => undefined);
-      server.close().catch(() => undefined);
+      // Close server BEFORE transport (server holds a reference to transport).
+      await server.close().catch(() => undefined);
+      await transport.close().catch(() => undefined);
+      onRequestDone();
     }
   });
 
@@ -90,7 +102,15 @@ export async function startFakeMcpServer(name = "fake-mcp"): Promise<FakeMcpServ
       tools.set(tool.name, { tool, impl });
     },
     async close() {
-      await new Promise<void>((resolve) => http.close(() => resolve()));
+      // Stop accepting new connections.
+      const httpClosed = new Promise<void>((resolve) => http.close(() => resolve()));
+      // Forcibly drop existing keep-alive connections so http.close can resolve.
+      http.closeAllConnections();
+      // Wait for any in-flight handlers to complete their teardown.
+      const drained = inFlight === 0
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => drainResolvers.push(resolve));
+      await Promise.all([httpClosed, drained]);
     },
   };
 }
