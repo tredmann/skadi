@@ -13,7 +13,7 @@ const ServerConfigSchema = z.object({
   name: z
     .string()
     .min(1)
-    .regex(/^[a-zA-Z0-9_-]+$/, "must match /^[a-zA-Z0-9_-]+$/ and not contain '__'")
+    .regex(/^[a-zA-Z0-9_-]+$/, "must match /^[a-zA-Z0-9_-]+$/")
     .refine((s) => !s.includes("__"), "must not contain '__' (used as namespace separator)"),
   url: z.string().url(),
   headers: z.record(z.string()).optional(),

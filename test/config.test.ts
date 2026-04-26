@@ -85,8 +85,9 @@ mcp_servers:
     expect(() => loadConfig(missing)).toThrow(/not found|ENOENT/i);
   });
 
-  it("throws ConfigError on malformed YAML", () => {
+  it("throws ConfigError on malformed YAML with line/column info", () => {
     expect(() => load("ollama: [unclosed")).toThrow(ConfigError);
+    expect(() => load("ollama: [unclosed")).toThrow(/line \d+/i);
   });
 
   it("throws ConfigError when ollama.model is missing", () => {
