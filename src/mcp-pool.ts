@@ -98,7 +98,7 @@ export class McpPool {
   }
 
   getServers(): ServerEntry[] {
-    return this.servers;
+    return [...this.servers];
   }
 
   async dispatch(
@@ -137,6 +137,7 @@ export class McpPool {
     });
     this.clients = [];
     this.byNamespaced.clear();
+    this.servers = [];
   }
 }
 
