@@ -335,4 +335,16 @@ describe("runTurn — silent mode", () => {
     ).rejects.toThrow(/ollama down/);
     expect(history).toEqual([]); // rolled back
   });
+
+  it("throws in silent mode when model returns no content and no thinking", async () => {
+    pool = await emptyPool();
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({ role: "assistant", content: "" });
+
+    const history: Message[] = [];
+    await expect(
+      runTurn("hi", ctxFor(ollama, pool, history), { silent: true }),
+    ).rejects.toThrow(/model returned no response/);
+    expect(history).toEqual([]); // rolled back
+  });
 });

@@ -100,10 +100,18 @@ export async function runTurn(
 
     // Print the buffered final answer. Reasoning models (gemma4 etc.) sometimes
     // emit their answer in `thinking` instead of `content`; fall back to that.
-    const visible = final.content?.trim()
+    const hasContent = !!final.content?.trim();
+    const hasThinking = !!final.thinking?.trim();
+
+    if (!hasContent && !hasThinking && silent) {
+      ctx.history.length = rollbackPoint;
+      throw new Error("model returned no response");
+    }
+
+    const visible = hasContent
       ? final.content
-      : final.thinking?.trim()
-        ? final.thinking
+      : hasThinking
+        ? final.thinking!
         : "(no response)";
 
     if (!silent) {
