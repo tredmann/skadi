@@ -180,7 +180,14 @@ describe("main() — oneshot mode", () => {
   });
 
   it("exits 1 with empty prompt before connecting any pool", async () => {
+    const stdoutChunks: string[] = [];
     const stderrChunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        stdoutChunks.push(typeof chunk === "string" ? chunk : chunk.toString());
+        return true;
+      });
     const stderrSpy = vi
       .spyOn(process.stderr, "write")
       .mockImplementation((chunk) => {
@@ -190,8 +197,41 @@ describe("main() — oneshot mode", () => {
 
     const code = await main(["--prompt", ""]);
     expect(code).toBe(1);
+    expect(stdoutChunks.join("")).toBe("");
     expect(stderrChunks.join("")).toMatch(/--prompt requires non-empty text/);
 
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  it("exits 1 with stderr message when config file is missing", async () => {
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        stdoutChunks.push(typeof chunk === "string" ? chunk : chunk.toString());
+        return true;
+      });
+    const stderrSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation((chunk) => {
+        stderrChunks.push(typeof chunk === "string" ? chunk : chunk.toString());
+        return true;
+      });
+
+    const code = await main([
+      "--config",
+      "/nonexistent/skadi-config-that-does-not-exist.yaml",
+      "--prompt",
+      "hi",
+    ]);
+
+    expect(code).toBe(1);
+    expect(stdoutChunks.join("")).toBe("");
+    expect(stderrChunks.join("").length).toBeGreaterThan(0); // some error message
+
+    stdoutSpy.mockRestore();
     stderrSpy.mockRestore();
   });
 });
