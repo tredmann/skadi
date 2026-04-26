@@ -33,9 +33,14 @@ export class McpPool {
     private byNamespaced: Map<string, ToolMeta>,
     private servers: ServerEntry[],
     private clients: Client[],
+    private silent: boolean,
   ) {}
 
-  static async connect(configs: ServerConfig[]): Promise<McpPool> {
+  static async connect(
+    configs: ServerConfig[],
+    opts?: { silent?: boolean },
+  ): Promise<McpPool> {
+    const silent = opts?.silent === true;
     const byNamespaced = new Map<string, ToolMeta>();
     const servers: ServerEntry[] = [];
     const clients: Client[] = [];
@@ -48,7 +53,7 @@ export class McpPool {
       const cfg = configs[i]!;
       if (res.status === "rejected") {
         const reason = res.reason instanceof Error ? res.reason.message : String(res.reason);
-        ui.printWarning(`mcp server '${cfg.name}' failed to connect: ${reason}`);
+        if (!silent) ui.printWarning(`mcp server '${cfg.name}' failed to connect: ${reason}`);
         servers.push({ name: cfg.name, status: "failed", toolCount: 0, failure: reason, tools: [] });
         return;
       }
@@ -65,7 +70,7 @@ export class McpPool {
           schema: t.inputSchema,
         };
         if (byNamespaced.has(namespaced)) {
-          ui.printWarning(`duplicate tool '${namespaced}' — keeping first`);
+          if (!silent) ui.printWarning(`duplicate tool '${namespaced}' — keeping first`);
           continue;
         }
         byNamespaced.set(namespaced, meta);
@@ -79,7 +84,7 @@ export class McpPool {
       });
     });
 
-    return new McpPool(byNamespaced, servers, clients);
+    return new McpPool(byNamespaced, servers, clients, silent);
   }
 
   getOllamaTools(): OllamaTool[] {
@@ -132,7 +137,7 @@ export class McpPool {
     const closeResults = await Promise.allSettled(this.clients.map((c) => c.close()));
     closeResults.forEach((r, i) => {
       if (r.status === "rejected") {
-        ui.printWarning(`error closing mcp client #${i}: ${(r.reason as Error).message}`);
+        if (!this.silent) ui.printWarning(`error closing mcp client #${i}: ${(r.reason as Error).message}`);
       }
     });
     this.clients = [];

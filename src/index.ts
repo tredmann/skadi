@@ -91,7 +91,7 @@ export async function main(argv: string[], deps: MainDeps = {}): Promise<number>
   const makeOllama = deps.createOllama ?? ((host: string) => new Ollama({ host }));
 
   if (parsed.kind === "oneshot") {
-    const pool = await McpPool.connect(config.mcp_servers);
+    const pool = await McpPool.connect(config.mcp_servers, { silent: true });
     try {
       const ollama = makeOllama(config.ollama.host);
       const history = config.ollama.system
@@ -112,8 +112,8 @@ export async function main(argv: string[], deps: MainDeps = {}): Promise<number>
           },
           { silent: true },
         );
-        if (answer === null) return 1;
-        process.stdout.write(answer + "\n");
+        // runTurn in silent mode either returns a string or throws.
+        process.stdout.write(answer! + "\n");
         return 0;
       } catch (err) {
         ui.printError((err as Error).message ?? String(err));

@@ -135,6 +135,50 @@ describe("main() — oneshot mode", () => {
     stderrSpy.mockRestore();
   });
 
+  it("stays silent on stderr when an MCP server fails to connect", async () => {
+    const cfg = withTempConfig(
+      [
+        "ollama:",
+        "  host: http://127.0.0.1:11434",
+        "  model: test-model",
+        "mcp_servers:",
+        "  - name: dead",
+        "    url: http://127.0.0.1:1/mcp", // port 1 will be refused
+        "",
+      ].join("\n"),
+    );
+    cleanups.push(cfg.cleanup);
+
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        stdoutChunks.push(typeof chunk === "string" ? chunk : chunk.toString());
+        return true;
+      });
+    const stderrSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation((chunk) => {
+        stderrChunks.push(typeof chunk === "string" ? chunk : chunk.toString());
+        return true;
+      });
+
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({ role: "assistant", content: "answered without tools" });
+
+    const code = await main(["--config", cfg.path, "--prompt", "hi"], {
+      createOllama: () => ollama as unknown as Ollama,
+    });
+
+    expect(code).toBe(0);
+    expect(stdoutChunks.join("")).toBe("answered without tools\n");
+    expect(stderrChunks.join("")).toBe("");
+
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
   it("exits 1 with empty prompt before connecting any pool", async () => {
     const stderrChunks: string[] = [];
     const stderrSpy = vi
