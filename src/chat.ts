@@ -42,7 +42,12 @@ export type ChatContext = {
   toolResultMaxChars: number;
 };
 
-export async function runTurn(userText: string, ctx: ChatContext): Promise<void> {
+export async function runTurn(
+  userText: string,
+  ctx: ChatContext,
+  opts?: { silent?: boolean },
+): Promise<string | null> {
+  const silent = opts?.silent === true;
   const rollbackPoint = ctx.history.length;
   ctx.history.push({ role: "user", content: userText });
 
@@ -71,13 +76,13 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
       if (msg.tool_calls && msg.tool_calls.length > 0) {
         for (const call of msg.tool_calls) {
           const args = call.function.arguments;
-          ui.renderToolCall(call.function.name, args, ctx.toolResultMaxChars);
+          if (!silent) ui.renderToolCall(call.function.name, args, ctx.toolResultMaxChars);
           const result = await ctx.pool.dispatch(call.function.name, args);
           const text = stringifyToolResult(result);
-          ui.renderToolResult(text, ctx.toolResultMaxChars);
+          if (!silent) ui.renderToolResult(text, ctx.toolResultMaxChars);
           ctx.history.push({ role: "tool", content: text });
         }
-        ui.printBlankLine();
+        if (!silent) ui.printBlankLine();
         continue;
       }
 
@@ -87,9 +92,10 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
     }
 
     if (!final) {
-      ui.printError("max tool iterations reached");
       ctx.history.length = rollbackPoint;
-      return;
+      if (silent) throw new Error("max tool iterations reached");
+      ui.printError("max tool iterations reached");
+      return null;
     }
 
     // Print the buffered final answer. Reasoning models (gemma4 etc.) sometimes
@@ -99,13 +105,19 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
       : final.thinking?.trim()
         ? final.thinking
         : "(no response)";
-    ui.printAssistantPrefix();
-    ui.printAssistantChunk(visible);
-    ui.printAssistantEnd();
+
+    if (!silent) {
+      ui.printAssistantPrefix();
+      ui.printAssistantChunk(visible);
+      ui.printAssistantEnd();
+    }
 
     ctx.history.push({ role: "assistant", content: visible });
+    return visible;
   } catch (err) {
-    ui.printError((err as Error).message ?? String(err));
     ctx.history.length = rollbackPoint;
+    if (silent) throw err;
+    ui.printError((err as Error).message ?? String(err));
+    return null;
   }
 }

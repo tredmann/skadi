@@ -224,3 +224,115 @@ describe("runTurn — multi-tool, errors, cap", () => {
     stdoutSpy.mockRestore();
   });
 });
+
+describe("runTurn — silent mode", () => {
+  it("returns the final answer string and writes nothing to stdout", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({ role: "assistant", content: "hello there" });
+
+    pool = await emptyPool();
+    const history: Message[] = [];
+    const result = await runTurn("hi", ctxFor(ollama, pool, history), { silent: true });
+
+    expect(result).toBe("hello there");
+    expect(stdoutSpy).not.toHaveBeenCalled();
+    expect(stderrSpy).not.toHaveBeenCalled();
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  it("dispatches tool calls silently and returns the final answer", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    pool = await poolWith((s) =>
+      s.registerTool(
+        {
+          name: "get_weather",
+          description: "weather",
+          inputSchema: { type: "object", properties: { city: { type: "string" } } },
+        },
+        async (args) => ({ content: [{ type: "text", text: `sunny in ${args.city}` }] }),
+      ),
+    );
+
+    const ollama = new FakeOllama();
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        { function: { name: "srv0__get_weather", arguments: { city: "Berlin" } } },
+      ],
+    });
+    ollama.enqueueNonStream({ role: "assistant", content: "It's sunny in Berlin." });
+
+    const result = await runTurn(
+      "weather in Berlin?",
+      ctxFor(ollama, pool, []),
+      { silent: true },
+    );
+
+    expect(result).toBe("It's sunny in Berlin.");
+    expect(stdoutSpy).not.toHaveBeenCalled();
+    stdoutSpy.mockRestore();
+  });
+
+  it("falls back to thinking field when content is empty", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const ollama = new FakeOllama();
+    // FakeMessage doesn't model `thinking` directly; cast through unknown.
+    ollama.enqueueNonStream({
+      role: "assistant",
+      content: "",
+      thinking: "the answer is 42",
+    } as unknown as Parameters<typeof ollama.enqueueNonStream>[0]);
+
+    pool = await emptyPool();
+    const result = await runTurn("?", ctxFor(ollama, pool, []), { silent: true });
+
+    expect(result).toBe("the answer is 42");
+    stdoutSpy.mockRestore();
+  });
+
+  it("throws on max tool iterations in silent mode", async () => {
+    pool = await poolWith((s) =>
+      s.registerTool(
+        { name: "loop", description: "", inputSchema: { type: "object" } },
+        async () => ({ content: [{ type: "text", text: "again" }] }),
+      ),
+    );
+
+    const ollama = new FakeOllama();
+    for (let i = 0; i < 3; i++) {
+      ollama.enqueueNonStream({
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "srv0__loop", arguments: {} } }],
+      });
+    }
+
+    const history: Message[] = [];
+    await expect(
+      runTurn(
+        "loop",
+        { ...ctxFor(ollama, pool, history), maxToolIterations: 2 },
+        { silent: true },
+      ),
+    ).rejects.toThrow(/max tool iterations/);
+    expect(history).toEqual([]); // rolled back
+  });
+
+  it("rethrows underlying chat errors in silent mode", async () => {
+    pool = await emptyPool();
+    const broken: Pick<FakeOllama, "chat"> = {
+      chat: () => {
+        throw new Error("ollama down");
+      },
+    };
+    const history: Message[] = [];
+    await expect(
+      runTurn("x", ctxFor(broken as unknown as FakeOllama, pool, history), { silent: true }),
+    ).rejects.toThrow(/ollama down/);
+    expect(history).toEqual([]); // rolled back
+  });
+});
