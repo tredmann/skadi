@@ -101,6 +101,33 @@ export class McpPool {
     return this.servers;
   }
 
+  async dispatch(
+    namespacedName: string,
+    args: Record<string, unknown>,
+  ): Promise<{ isError?: boolean; content: Array<{ type: string; [k: string]: unknown }> }> {
+    const meta = this.byNamespaced.get(namespacedName);
+    if (!meta) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `unknown tool: ${namespacedName}` }],
+      };
+    }
+    try {
+      const r = await meta.client.callTool({
+        name: meta.originalName,
+        arguments: args,
+      });
+      return r as { isError?: boolean; content: Array<{ type: string; [k: string]: unknown }> };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [
+          { type: "text", text: `tool error: ${(err as Error).message ?? String(err)}` },
+        ],
+      };
+    }
+  }
+
   async close(): Promise<void> {
     const closeResults = await Promise.allSettled(this.clients.map((c) => c.close()));
     closeResults.forEach((r, i) => {
