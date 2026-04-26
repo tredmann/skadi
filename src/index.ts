@@ -8,11 +8,13 @@ import { runRepl } from "./index-repl.js";
 
 export type ParsedArgs =
   | { kind: "run"; configPath: string }
+  | { kind: "oneshot"; configPath: string; prompt: string }
   | { kind: "help" }
   | { kind: "error"; message: string };
 
 export function parseArgs(argv: string[]): ParsedArgs {
   let configPath = "./config.yaml";
+  let prompt: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--help" || a === "-h") return { kind: "help" };
@@ -23,8 +25,16 @@ export function parseArgs(argv: string[]): ParsedArgs {
       i++;
       continue;
     }
+    if (a === "--prompt" || a === "-p") {
+      const v = argv[i + 1];
+      if (!v) return { kind: "error", message: "--prompt requires non-empty text" };
+      prompt = v;
+      i++;
+      continue;
+    }
     return { kind: "error", message: `unknown argument: ${a}` };
   }
+  if (prompt !== null) return { kind: "oneshot", configPath, prompt };
   return { kind: "run", configPath };
 }
 

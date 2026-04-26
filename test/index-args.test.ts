@@ -26,6 +26,52 @@ describe("parseArgs", () => {
   it("rejects --config with no value", () => {
     expect(parseArgs(["--config"]).kind).toBe("error");
   });
+
+  it("accepts --prompt <text>", () => {
+    expect(parseArgs(["--prompt", "hello"])).toEqual({
+      kind: "oneshot",
+      configPath: "./config.yaml",
+      prompt: "hello",
+    });
+  });
+
+  it("accepts -p <text>", () => {
+    expect(parseArgs(["-p", "hi"])).toEqual({
+      kind: "oneshot",
+      configPath: "./config.yaml",
+      prompt: "hi",
+    });
+  });
+
+  it("combines --prompt with --config in either order", () => {
+    expect(parseArgs(["-p", "hi", "--config", "foo.yaml"])).toEqual({
+      kind: "oneshot",
+      configPath: "foo.yaml",
+      prompt: "hi",
+    });
+    expect(parseArgs(["--config", "bar.yaml", "--prompt", "hi"])).toEqual({
+      kind: "oneshot",
+      configPath: "bar.yaml",
+      prompt: "hi",
+    });
+  });
+
+  it("rejects --prompt with no value", () => {
+    const r = parseArgs(["--prompt"]);
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") expect(r.message).toMatch(/--prompt requires non-empty text/);
+  });
+
+  it("rejects --prompt with empty string", () => {
+    const r = parseArgs(["--prompt", ""]);
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") expect(r.message).toMatch(/--prompt requires non-empty text/);
+  });
+
+  it("--help still wins over --prompt", () => {
+    expect(parseArgs(["--prompt", "hi", "--help"])).toEqual({ kind: "help" });
+    expect(parseArgs(["--help", "--prompt", "hi"])).toEqual({ kind: "help" });
+  });
 });
 
 describe("formatHelp", () => {
