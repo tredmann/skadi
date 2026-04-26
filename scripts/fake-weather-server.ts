@@ -9,6 +9,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 
 const PORT = Number(process.env.PORT ?? 7333);
+const API_KEY = process.env.WEATHER_API_KEY ?? "dev-key-123";
+const AUTH_HEADER = "x-api-key";
 
 type CityWeather = { temp: number; condition: string; humidity: number };
 
@@ -152,6 +154,13 @@ function buildServer(): { server: Server; transport: StreamableHTTPServerTranspo
 }
 
 const http: HttpServer = createServer(async (req, res) => {
+  const provided = req.headers[AUTH_HEADER];
+  if (provided !== API_KEY) {
+    res.writeHead(401, { "Content-Type": "text/plain", "WWW-Authenticate": `ApiKey header="${AUTH_HEADER}"` });
+    res.end(`missing or invalid ${AUTH_HEADER} header\n`);
+    return;
+  }
+
   const { server, transport } = buildServer();
   try {
     await server.connect(transport);
@@ -167,6 +176,7 @@ const http: HttpServer = createServer(async (req, res) => {
 
 http.listen(PORT, "127.0.0.1", () => {
   process.stdout.write(`fake-weather MCP server listening on http://127.0.0.1:${PORT}/mcp\n`);
+  process.stdout.write(`auth: ${AUTH_HEADER}: ${API_KEY}  (override with WEATHER_API_KEY=...)\n`);
   process.stdout.write(`tools: ${TOOLS.map((t) => t.name).join(", ")}\n`);
   process.stdout.write(`cities: ${Object.keys(CITIES).join(", ")}\n`);
   process.stdout.write(`press Ctrl+C to stop.\n`);
