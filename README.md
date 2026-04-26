@@ -104,6 +104,17 @@ The REPL uses two visual markers:
 
 Tool calls show as dimmed `→ server__tool({...})` lines followed by a dimmed truncated result. If the response is empty, skadi falls back to the model's `thinking` field (some reasoning models like `gemma4` put their final answer there).
 
+### One-shot mode
+
+For scripts and pipelines, pass `--prompt` to send a single question and exit. Stdout receives only the model's final answer (no banner, no tool traces, no ANSI color):
+
+```bash
+npm start -- --prompt "What is the weather in Berlin?"
+# → It's sunny in Berlin.
+```
+
+Tool calls still execute under the hood; you just don't see them. Errors go to stderr; the process exits with code `1` on failure.
+
 ## Slash commands
 
 | Command  | Effect                                              |
