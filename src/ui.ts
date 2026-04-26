@@ -45,6 +45,10 @@ export function printAssistantChunk(text: string): void {
 }
 
 export function printAssistantEnd(): void {
+  process.stdout.write("\n\n");
+}
+
+export function printBlankLine(): void {
   process.stdout.write("\n");
 }
 

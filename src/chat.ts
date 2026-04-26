@@ -72,6 +72,7 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
           ui.renderToolResult(text, ctx.toolResultMaxChars);
           ctx.history.push({ role: "tool", content: text });
         }
+        ui.printBlankLine();
         continue;
       }
 

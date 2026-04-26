@@ -99,6 +99,7 @@ export async function runRepl(args: { config: Config; pool: McpPool; ollama: Oll
       rl.prompt();
       continue;
     }
+    ui.printBlankLine();
     if (line.startsWith("/")) {
       const r = await handleSlash(line, { state, pool });
       if (r === "exit") break;
