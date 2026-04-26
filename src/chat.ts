@@ -46,7 +46,12 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
   const rollbackPoint = ctx.history.length;
   ctx.history.push({ role: "user", content: userText });
 
-  type FinalAssistant = { role: "assistant"; content: string; tool_calls?: AssistantToolCall[] };
+  type FinalAssistant = {
+    role: "assistant";
+    content: string;
+    thinking?: string;
+    tool_calls?: AssistantToolCall[];
+  };
   let final: FinalAssistant | null = null;
 
   try {
@@ -87,16 +92,18 @@ export async function runTurn(userText: string, ctx: ChatContext): Promise<void>
       return;
     }
 
-    // Print the buffered final answer. We deliberately do NOT re-issue the call
-    // with stream:true: small models (and any non-deterministic config) can
-    // re-decide to call tools on the second pass, which produces an empty-content
-    // stream and a blank assistant turn. The buffered text is the actual answer
-    // the model committed to in the loop's final iteration.
+    // Print the buffered final answer. Reasoning models (gemma4 etc.) sometimes
+    // emit their answer in `thinking` instead of `content`; fall back to that.
+    const visible = final.content?.trim()
+      ? final.content
+      : final.thinking?.trim()
+        ? final.thinking
+        : "(no response)";
     ui.printAssistantPrefix();
-    ui.printAssistantChunk(final.content);
+    ui.printAssistantChunk(visible);
     ui.printAssistantEnd();
 
-    ctx.history.push({ role: "assistant", content: final.content });
+    ctx.history.push({ role: "assistant", content: visible });
   } catch (err) {
     ui.printError((err as Error).message ?? String(err));
     ctx.history.length = rollbackPoint;
