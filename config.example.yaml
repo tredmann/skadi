@@ -1,0 +1,33 @@
+# Skadi — console MCP chat client
+# Copy this file to config.yaml and fill in the real values.
+# Full schema reference: docs/superpowers/specs/2026-04-26-console-mcp-chat-client-design.md
+
+ollama:
+  # Where your local Ollama server is running.
+  host: http://localhost:11434
+  # The model to chat with — must already be pulled by `ollama pull <model>`.
+  model: llama3.1
+  # Optional system prompt. Re-seeded after /clear.
+  # system: |
+  #   You are a helpful assistant with access to tools.
+  # Pass-through generation options for ollama.chat — anything the model accepts.
+  options:
+    temperature: 0.7
+    num_ctx: 8192
+  # Safety cap on the number of tool-call rounds per user turn.
+  max_tool_iterations: 25
+
+ui:
+  # Truncate the dimmed tool-call trace at this many characters. 0 disables truncation.
+  tool_result_max_chars: 200
+
+# At least one MCP server is required. Each entry must have a unique `name`
+# matching /^[a-zA-Z0-9_-]+$/ (no '__'). Tools are exposed to the model as
+# `<name>__<tool_name>`.
+mcp_servers:
+  - name: weather
+    url: https://example.com/mcp/weather
+    headers:
+      Authorization: Bearer replace-me
+  - name: github
+    url: https://example.com/mcp/github
