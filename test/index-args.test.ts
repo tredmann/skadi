@@ -83,4 +83,10 @@ describe("formatHelp", () => {
     expect(help).toMatch(/\/tools/);
     expect(help).toMatch(/\/help/);
   });
+
+  it("mentions --prompt and -p", () => {
+    const help = formatHelp();
+    expect(help).toMatch(/--prompt/);
+    expect(help).toMatch(/-p/);
+  });
 });
