@@ -73,19 +73,23 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   const pool = await McpPool.connect(config.mcp_servers);
-  ui.printBanner({
-    model: config.ollama.model,
-    host: config.ollama.host,
-    servers: pool.getServers().map((s) => ({
-      name: s.name,
-      status: s.status,
-      toolCount: s.toolCount,
-      failure: s.failure,
-    })),
-  });
+  try {
+    ui.printBanner({
+      model: config.ollama.model,
+      host: config.ollama.host,
+      servers: pool.getServers().map((s) => ({
+        name: s.name,
+        status: s.status,
+        toolCount: s.toolCount,
+        failure: s.failure,
+      })),
+    });
 
-  const ollama = new Ollama({ host: config.ollama.host });
-  await runRepl({ config, pool, ollama });
+    const ollama = new Ollama({ host: config.ollama.host });
+    await runRepl({ config, pool, ollama });
+  } finally {
+    await pool.close();
+  }
   return 0;
 }
 
