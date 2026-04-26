@@ -456,3 +456,15 @@ None — pending implementation plan from `writing-plans`.
 - Tool result message shape: `{ role: "tool", content: "<stringified result>" }`. The MCP `result.content` array is converted to a single string per §3.3.
 - Single `Map<namespacedName, ToolMeta>` for dispatch — one lookup per call.
 - Failed MCP connections are warnings, not fatal. Failed tool calls are tool results with an error string — let the model decide.
+
+## 14. Post-implementation deviations (current behaviour)
+
+The sections above describe the design at the time of approval. The shipped code intentionally diverges in a few places — captured here so the spec stays a useful map of the codebase rather than a stale wishlist.
+
+- **Final-answer streaming (§3.2 step 4, §7).** The shipped code does **not** re-issue the final call with `stream: true`. The buffered final assistant message (already received in the loop's last non-streaming iteration) is printed directly. Reason: with `tools:` enabled in the re-issue, non-deterministic small models (gemma4 etc.) routinely re-decide to call tools on the second pass, producing an empty-content stream and a blank assistant turn. The buffered text is what the model committed to. Saves a round-trip too. Commit `ab74db0`.
+- **Reasoning-model fallback (extension to §3.2).** When the buffered final message has empty `content` but a non-empty `thinking` field (some Ollama reasoning models), `runTurn` prints `thinking` instead. If both are empty, it prints `(no response)`. Commit `9532512`.
+- **REPL prompt characters (§4 / §5.3).** The input prompt is `❯ ` (green) instead of `you> `; the assistant prefix is `❚ ` (red) instead of `assistant> `. Blank lines separate user input, each tool-call group, and the assistant answer. Commits `5894d87`, `550a966`, `15cb265`, `c7363bb`, `b034c68`.
+- **Auth shorthand (extends §1).** `mcp_servers[].auth` accepts a discriminated union of `{ type: "bearer", token }`, `{ type: "api_key", header, value }`, or `{ type: "basic", username, password }`. `resolveServerHeaders(cfg)` in `src/mcp-pool.ts` translates `auth` to a header entry; raw `headers` still works and wins on key collision. OAuth 2.1 / PKCE is intentionally deferred. Commit `cbde959`.
+- **Bundled fake-weather server.** `scripts/fake-weather-server.ts` (started via `npm run fake-weather`) is a standalone in-process MCP server with `get_weather` / `get_forecast` / `list_cities`, gated behind `x-api-key: dev-key-123` (overridable via `WEATHER_API_KEY`). Lets the manual acceptance test in §11 run with no external dependencies. Commits `1160d18`, `f811260`.
+- **`McpPool` hardening.** `getServers()` returns a defensive shallow copy; `close()` also clears the `servers` array. `index.ts` wraps banner + `runRepl` in `try/finally` that closes the pool on throws. Commits `2023ad4`, `90074e1`.
+- **`chat.ts` import order.** Imports were initially mid-file; hoisted to the top. Commit `b60872c`.

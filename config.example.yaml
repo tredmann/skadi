@@ -28,20 +28,23 @@ ui:
 # Auth: pick at most one of `auth:` (typed shorthand) or `headers:` (raw).
 # If both are set, entries in `headers:` win on key collision.
 mcp_servers:
-  # Bearer token — most common (GitHub, Anthropic, etc.). Sent as Authorization: Bearer <token>.
-  - name: github
-    url: https://api.example.com/mcp
-    auth:
-      type: bearer
-      token: replace-me
-
-  # API key in a custom header.
+  # Default entry points at the bundled fake weather server.
+  # Start it with `npm run fake-weather` in another terminal.
   - name: weather
-    url: https://weather.example.com/mcp
+    url: http://127.0.0.1:7333/mcp
     auth:
       type: api_key
       header: x-api-key
-      value: replace-me
+      value: dev-key-123
+
+  # ----- reference examples for real MCP servers -----
+
+  # Bearer token — most common (GitHub, Anthropic, etc.). Sent as Authorization: Bearer <token>.
+  # - name: github
+  #   url: https://api.example.com/mcp
+  #   auth:
+  #     type: bearer
+  #     token: replace-me
 
   # HTTP Basic.
   # - name: legacy
