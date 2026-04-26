@@ -77,7 +77,7 @@ export async function runRepl(args: { config: Config; pool: McpPool; ollama: Oll
     systemPrompt: config.ollama.system,
   };
 
-  const rl = readline.createInterface({ input, output, prompt: chalk.cyan("you> ") });
+  const rl = readline.createInterface({ input, output, prompt: chalk.cyan("❯ ") });
 
   let closed = false;
   const teardown = async (): Promise<void> => {
